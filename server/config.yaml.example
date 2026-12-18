@@ -1,0 +1,17 @@
+# ServerScreen Daemon Configuration
+# Copy to /etc/serverscreen/config.yaml
+
+# Console device to read (vcsu1 for Unicode, vcsa1 for ASCII+attributes)
+console_device: "/dev/vcsu1"
+
+# Polling frequency in Hz
+poll_hz: 20
+
+# Unix socket path (preferred, more secure)
+unix_socket: "/run/serverscreen.sock"
+
+# TCP port (fallback, used by adb reverse)
+tcp_port: 54321
+
+# Log level: DEBUG, INFO, WARNING, ERROR
+log_level: "INFO"

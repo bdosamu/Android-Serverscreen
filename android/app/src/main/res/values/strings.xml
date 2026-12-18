@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">ServerScreen</string>
+    <string name="service_notification_title">ServerScreen Console</string>
+    <string name="service_notification_text">Mirroring server console via ADB</string>
+    <string name="settings_title">Settings</string>
+    <string name="pref_font_size_key">font_size</string>
+    <string name="pref_font_size_title">Font Size</string>
+    <string name="pref_font_size_summary">Size of monospace font in sp</string>
+    <string name="pref_font_size_default">14</string>
+    <string name="pref_theme_key">theme</string>
+    <string name="pref_theme_title">Color Theme</string>
+    <string name="pref_theme_summary">Color palette for the console</string>
+    <string name="pref_theme_default">green</string>
+    <string name="pref_vibration_key">vibration</string>
+    <string name="pref_vibration_title">Vibrate on Bell</string>
+    <string name="pref_vibration_summary">Haptic feedback when BEL character received</string>
+    <string name="pref_vibration_default">false</string>
+</resources>

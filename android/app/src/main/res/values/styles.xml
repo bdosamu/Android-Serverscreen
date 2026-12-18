@@ -1,0 +1,14 @@
+<resources>
+    <!-- Base theme: no action bar, fullscreen -->
+    <style name="Theme.ServerScreen" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+    </style>
+
+    <!-- Settings theme: dialog-like, not fullscreen -->
+    <style name="Theme.ServerScreen.Settings" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>
