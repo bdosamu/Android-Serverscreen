@@ -1,0 +1,30 @@
+# Build artifacts
+*.pyc
+__pycache__/
+*.class
+*.jar
+*.aar
+
+# Android
+android/app/build/
+android/app/.gradle/
+android/.gradle/
+android/local.properties
+android/gradle.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Runtime
+/run/serverscreen/
