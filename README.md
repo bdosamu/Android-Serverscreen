@@ -78,28 +78,49 @@ serverscreen-adb-setup devices
 
 ### 3. Phone: Install APK
 
-**Option A: Download pre-built APK from GitHub Actions**
+**Option A: Use pre-built APK (included in repo)**
 
-1. Push this repo to GitHub
-2. Go to Actions tab → latest build → download `serverscreen-release-apk`
-3. Transfer APK to phone (via USB, email, cloud, etc.)
-4. Install on phone (enable "Install from unknown sources")
+Two APKs are already built and committed:
+- `serverscreen-release.apk` — **40 KB** (minified, optimized, recommended)
+- `serverscreen.apk` — 805 KB (debug build, includes debug symbols)
 
-**Option B: Build locally (Linux/macOS)**
+Transfer to phone and install:
 ```bash
-./build_apk.sh release
-adb install -r android/app/build/outputs/apk/release/app-release.apk
+# Via ADB (phone connected via USB)
+adb install -r serverscreen-release.apk
+
+# Or copy to phone and tap to install
+adb push serverscreen-release.apk /sdcard/Download/
+# Then on phone: Files app → Download → tap APK → Install
 ```
 
-**Option C: Build from server (one command)**
+**Option B: Build from server (one command, USB install)**
 ```bash
 ./phone_install.sh release  # builds & installs via USB
 ```
 
-**Requirements for local build:**
-- Java 11+ (OpenJDK)
-- Android SDK (`ANDROID_HOME` set)
-- ~2 GB disk space for Gradle cache
+**Option C: Build locally (Windows/Linux/macOS)**
+
+Requirements:
+- JDK 17+ (Temurin, OpenJDK, etc.)
+- Android SDK (with platform 34, build-tools 34.0.0)
+- `ANDROID_HOME` environment variable set
+
+```bash
+cd android
+
+# Windows (PowerShell)
+$env:JAVA_HOME = "C:\path\to\jdk-17"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+.\gradlew.bat assembleRelease
+
+# Linux/macOS
+export JAVA_HOME=/path/to/jdk-17
+export ANDROID_HOME=~/Android/Sdk
+./gradlew assembleRelease
+
+# APK at: app/build/outputs/apk/release/app-release.apk
+```
 
 ### 4. Connect
 
@@ -222,9 +243,19 @@ Phone: Uninstall "ServerScreen" app normally.
 ```bash
 cd android
 ./gradlew assembleRelease
-# APK at app/build/outputs/apk/release/app-release.apk
-# Target size: < 150 KB
+# APK at: app/build/outputs/apk/release/app-release.apk
+# Size: ~40 KB (minified with R8, resource shrinking enabled)
 ```
+
+### Windows build notes
+
+If building on Windows with limited RAM, the included `gradle.properties` uses:
+```properties
+org.gradle.jvmargs=-Xmx384m -XX:MaxMetaspaceSize=192m
+org.gradle.daemon=false
+```
+
+This keeps memory usage under 1 GB. For faster builds with more RAM, increase to `-Xmx1024m`.
 
 ## License
 
