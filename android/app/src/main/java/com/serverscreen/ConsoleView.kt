@@ -1,7 +1,6 @@
 package com.serverscreen
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -9,6 +8,7 @@ import android.graphics.Typeface
 import android.preference.PreferenceManager
 import android.util.AttributeSet
 import android.view.View
+import kotlin.math.ceil
 
 /**
  * Custom View that renders a terminal cell grid using Canvas.drawText.
@@ -19,38 +19,38 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
 
     // VGA 16-color palette (default - can be overridden by theme)
     private val vgaPalette = intArrayOf(
-        0xFF000000, // 0: black
-        0xFF800000, // 1: maroon
-        0xFF008000, // 2: green
-        0xFF808000, // 3: olive
-        0xFF000080, // 4: navy
-        0xFF800080, // 5: purple
-        0xFF008080, // 6: teal
-        0xFFC0C0C0, // 7: silver
-        0xFF808080, // 8: gray
-        0xFFFF0000, // 9: red
-        0xFF00FF00, // 10: lime
-        0xFFFFFF00, // 11: yellow
-        0xFF0000FF, // 12: blue
-        0xFFFF00FF, // 13: fuchsia
-        0xFF00FFFF, // 14: aqua
-        0xFFFFFFFF  // 15: white
+        0xFF000000.toInt(), // 0: black
+        0xFF800000.toInt(), // 1: maroon
+        0xFF008000.toInt(), // 2: green
+        0xFF808000.toInt(), // 3: olive
+        0xFF000080.toInt(), // 4: navy
+        0xFF800080.toInt(), // 5: purple
+        0xFF008080.toInt(), // 6: teal
+        0xFFC0C0C0.toInt(), // 7: silver
+        0xFF808080.toInt(), // 8: gray
+        0xFFFF0000.toInt(), // 9: red
+        0xFF00FF00.toInt(), // 10: lime
+        0xFFFFFF00.toInt(), // 11: yellow
+        0xFF0000FF.toInt(), // 12: blue
+        0xFFFF00FF.toInt(), // 13: fuchsia
+        0xFF00FFFF.toInt(), // 14: aqua
+        0xFFFFFFFF.toInt()  // 15: white
     )
 
     // Theme palettes (name -> 16 colors)
     private val themes = mapOf(
         "green" to vgaPalette,
         "amber" to intArrayOf(
-            0xFF000000, 0xFF800000, 0xFF008000, 0xFF808000,
-            0xFF000080, 0xFF800080, 0xFF008080, 0xFFC0C0C0,
-            0xFF808080, 0xFFFF0000, 0xFFFFB000, 0xFFFFFF00, // amber/yellow emphasis
-            0xFF0000FF, 0xFFFF00FF, 0xFF00FFFF, 0xFFFFFFFF
+            0xFF000000.toInt(), 0xFF800000.toInt(), 0xFF008000.toInt(), 0xFF808000.toInt(),
+            0xFF000080.toInt(), 0xFF800080.toInt(), 0xFF008080.toInt(), 0xFFC0C0C0.toInt(),
+            0xFF808080.toInt(), 0xFFFF0000.toInt(), 0xFFFFB000.toInt(), 0xFFFFFF00.toInt(),
+            0xFF0000FF.toInt(), 0xFFFF00FF.toInt(), 0xFF00FFFF.toInt(), 0xFFFFFFFF.toInt()
         ),
         "white" to intArrayOf(
-            0xFF000000, 0xFF800000, 0xFF008000, 0xFF808000,
-            0xFF000080, 0xFF800080, 0xFF008080, 0xFFC0C0C0,
-            0xFF808080, 0xFFFF0000, 0xFF00FF00, 0xFFFFFF00,
-            0xFF0000FF, 0xFFFF00FF, 0xFF00FFFF, 0xFFFFFFFF
+            0xFF000000.toInt(), 0xFF800000.toInt(), 0xFF008000.toInt(), 0xFF808000.toInt(),
+            0xFF000080.toInt(), 0xFF800080.toInt(), 0xFF008080.toInt(), 0xFFC0C0C0.toInt(),
+            0xFF808080.toInt(), 0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFFFFFF00.toInt(),
+            0xFF0000FF.toInt(), 0xFFFF00FF.toInt(), 0xFF00FFFF.toInt(), 0xFFFFFFFF.toInt()
         )
     )
 
@@ -59,7 +59,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     private var cols = 80
     private var cursorRow = 0
     private var cursorCol = 0
-    private val cells = IntArray(24 * 80) // packed: char << 16 | fg << 8 | bg
+    private var cells = IntArray(24 * 80) // packed: (char << 16) | (fg << 8) | bg
 
     // Paint objects (reused)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -81,6 +81,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     private var vibrateOnBell = false
 
     // Visible dirty rect for partial invalidation
+    @Suppress("unused")
     private val dirtyRect = Rect()
 
     init {
@@ -112,7 +113,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
         cellHeight = (fontDescent - fontAscent) * 1.2f
         cellWidth = textPaint.measureText("W") * 1.2f
         baseline = cellHeight * 0.5f - (fontAscent + fontDescent) * 0.5f
-        cursorPaint.color = 0xFFFFFFFF
+        cursorPaint.color = 0xFFFFFFFF.toInt()
         cursorPaint.style = Paint.Style.FILL
     }
 
@@ -122,8 +123,8 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
         val widthSize = MeasureSpec.getSize(widthMeasureSpec)
         val heightSize = MeasureSpec.getSize(heightMeasureSpec)
 
-        val measuredWidth = if (widthMode == MeasureSpec.EXACTLY) widthSize else (cols * cellWidth).ceilToInt()
-        val measuredHeight = if (heightMode == MeasureSpec.EXACTLY) heightSize else (rows * cellHeight).ceilToInt()
+        val measuredWidth = if (widthMode == MeasureSpec.EXACTLY) widthSize else ceil(cols * cellWidth).toInt()
+        val measuredHeight = if (heightMode == MeasureSpec.EXACTLY) heightSize else ceil(rows * cellHeight).toInt()
 
         setMeasuredDimension(measuredWidth, measuredHeight)
     }
@@ -155,7 +156,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
                 val fg = (packed shr 8) and 0xFF
                 val bg = packed and 0xFF
 
-                if (ch != 0) { // Skip empty cells (space = 0x20, but we store 0 for uninitialized)
+                if (ch != 0) { // Skip empty cells
                     val x = c * cellWidth
                     // Background
                     if (bg != 0) {
@@ -164,17 +165,16 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
                     }
                     // Foreground character
                     textPaint.color = palette[fg and 0xF]
-                    canvas.drawText(String.fromCodePoint(ch), x, y + baseline, textPaint)
+                    canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
                 }
                 index++
             }
         }
 
-        // Draw cursor (blinking block)
+        // Draw cursor (block)
         if (cursorRow < rows && cursorCol < cols) {
             val x = cursorCol * cellWidth
             val y = cursorRow * cellHeight
-            // Invert colors for cursor block
             val idx = cursorRow * cols + cursorCol
             val packed = cells[idx]
             val fg = (packed shr 8) and 0xF
@@ -185,7 +185,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
             val ch = (packed shr 16) and 0xFFFF
             if (ch != 0) {
                 textPaint.color = palette[bg]
-                canvas.drawText(String.fromCodePoint(ch), x, y + baseline, textPaint)
+                canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
             }
         }
     }
@@ -197,20 +197,19 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
         cursorRow = newCursorRow
         cursorCol = newCursorCol
 
-        if (cells.size != rows * cols) {
-            // Resize cell array
-            // Note: this will cause a re-layout
+        val newSize = rows * cols
+        if (cells.size != newSize) {
+            cells = IntArray(newSize)
         }
-        cells.resize(rows * cols)
 
-        // data format: 4 bytes per cell (char:2, fg:1, bg:1) - little endian
+        // data format: 4 bytes per cell (char:2 LE, fg:1, bg:1)
         var offset = 0
-        for (i in 0 until rows * cols) {
+        for (i in 0 until newSize) {
             if (offset + 3 < data.size) {
-                val ch = (data[offset].toInt() and 0xFF) | ((data[offset + 1].toInt() and 0xFF) shl 8)
+                val ch = (data[offset].toInt() and 0xFF) or ((data[offset + 1].toInt() and 0xFF) shl 8)
                 val fg = data[offset + 2].toInt() and 0xFF
                 val bg = data[offset + 3].toInt() and 0xFF
-                cells[i] = (ch shl 16) | (fg shl 8) | bg
+                cells[i] = (ch shl 16) or (fg shl 8) or bg
                 offset += 4
             } else {
                 cells[i] = 0
@@ -224,15 +223,15 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     fun applyDiff(count: Int, diffData: ByteArray, newCursorRow: Int, newCursorCol: Int) {
         var offset = 0
         repeat(count) {
-            if (offset + 5 < diffData.size) {
-                val row = (diffData[offset].toInt() and 0xFF) | ((diffData[offset + 1].toInt() and 0xFF) shl 8)
-                val col = (diffData[offset + 2].toInt() and 0xFF) | ((diffData[offset + 3].toInt() and 0xFF) shl 8)
-                val ch = (diffData[offset + 4].toInt() and 0xFF) | ((diffData[offset + 5].toInt() and 0xFF) shl 8)
+            if (offset + 7 < diffData.size) {
+                val row = (diffData[offset].toInt() and 0xFF) or ((diffData[offset + 1].toInt() and 0xFF) shl 8)
+                val col = (diffData[offset + 2].toInt() and 0xFF) or ((diffData[offset + 3].toInt() and 0xFF) shl 8)
+                val ch = (diffData[offset + 4].toInt() and 0xFF) or ((diffData[offset + 5].toInt() and 0xFF) shl 8)
                 val fg = diffData[offset + 6].toInt() and 0xFF
                 val bg = diffData[offset + 7].toInt() and 0xFF
 
                 if (row < rows && col < cols) {
-                    cells[row * cols + col] = (ch shl 16) | (fg shl 8) | bg
+                    cells[row * cols + col] = (ch shl 16) or (fg shl 8) or bg
                 }
                 offset += 8
             }
@@ -240,22 +239,14 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
         cursorRow = newCursorRow
         cursorCol = newCursorCol
 
-        // Invalidate only the changed area (optional optimization)
         post { invalidate() }
     }
 
     fun triggerBell() {
         if (vibrateOnBell) {
-            // Vibrate briefly - requires VIBRATE permission (not in manifest, so skip for now)
-            // Could use performHapticFeedback instead
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         } else {
-            // Visual flash: invert screen briefly
-            post {
-                val originalBg = textPaint.color
-                // Could animate background color here
-                invalidate()
-            }
+            post { invalidate() }
         }
     }
 }

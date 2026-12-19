@@ -14,7 +14,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action == Intent.ACTION_BOOT_COMPLETED
-            || action == Intent.ACTION_QUICKBOOT_POWERON
+            || action == "android.intent.action.QUICKBOOT_POWERON"
             || action == "com.htc.intent.action.QUICKBOOT_POWERON") {
             Log.i(TAG, "Boot completed, starting ConsoleService")
             val serviceIntent = Intent(context, ConsoleService::class.java)

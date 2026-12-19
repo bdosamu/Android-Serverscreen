@@ -103,12 +103,21 @@ class ConsoleService : Service() {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0, intent,
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pendingIntent = PendingIntent.getActivity(this, 0, intent, flags)
 
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        return builder
             .setContentTitle(getString(R.string.service_notification_title))
             .setContentText(getString(R.string.service_notification_text))
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -124,7 +133,7 @@ class ConsoleService : Service() {
                 if (socket == null || socket!!.isClosed || !socket!!.isConnected) {
                     connect()
                 }
-                Thread.sleep(reconnectDelay)
+                Thread.sleep(reconnectDelay.toLong())
             }
         }.apply {
             name = "ConsoleService-Reconnect"
@@ -246,7 +255,7 @@ class ConsoleService : Service() {
     private fun startHeartbeat() {
         heartbeatThread = Thread {
             while (isRunning) {
-                Thread.sleep(HEARTBEAT_INTERVAL_MS)
+                Thread.sleep(HEARTBEAT_INTERVAL_MS.toLong())
                 if (isRunning) {
                     sendPing()
                 }
