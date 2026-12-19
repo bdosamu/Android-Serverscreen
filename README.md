@@ -67,17 +67,48 @@ sudo -u serverscreen adb devices
 On the phone, approve the dialog:
 > "Allow USB debugging?" → ✓ "Always allow from this computer" → OK
 
-### 3. Phone: Build & install app
+### 3. Phone: One-command install (from server)
 
+**Linux/macOS:**
 ```bash
-cd android
-./gradlew installDebug
+./phone_install.sh          # debug build (default)
+./phone_install.sh release  # release build (~150 KB)
 ```
-Or open in Android Studio and run.
+
+**Windows (PowerShell/cmd):**
+```bat
+.\phone_install.bat         # debug build
+.\phone_install.bat release # release build
+```
+
+This script:
+- Checks for connected phone via ADB
+- Builds the APK automatically (downloads Gradle wrapper if needed)
+- Installs directly to the phone via USB
+
+**Requirements on server:**
+- `adb` (android-tools-adb)
+- `gradle` (for first run to generate wrapper) — or use Android Studio
 
 ### 4. Connect
 
 Plug phone into server via USB. The udev rule auto-applies `adb reverse`. Launch the app on the phone — it connects automatically and mirrors the console.
+
+### Alternative: Manual APK install
+
+If you can't build on the server, copy a pre-built APK to the phone and install:
+
+```bash
+# On server (after building once)
+cd android && ./gradlew assembleRelease
+# APK at: android/app/build/outputs/apk/release/app-release.apk
+
+# Copy to phone (via USB file transfer, adb push, etc.)
+adb push android/app/build/outputs/apk/release/app-release.apk /sdcard/Download/
+# Then on phone: open Files app → Download → tap APK → Install
+```
+
+Or download a release APK from GitHub Releases (when available).
 
 ## Manual ADB Reverse (if auto fails)
 
