@@ -7,7 +7,7 @@ set -euo pipefail
 
 DAEMON_USER="serverscreen"
 DAEMON_GROUP="serverscreen"
-HOME_DIR="/var/lib/serverscreen"
+HOME_DIR="/home/$DAEMON_USER"
 SYSTEMD_DIR="/etc/systemd/system"
 
 echo "=== Fixing ADB home directory for $DAEMON_USER ==="
@@ -64,7 +64,7 @@ cat > "/usr/local/bin/serverscreen-adb-setup" <<'EOF'
 set -euo pipefail
 
 DAEMON_USER="serverscreen"
-HOME_DIR="/var/lib/serverscreen"
+HOME_DIR="/home/serverscreen"
 
 # Ensure HOME is set and .android directory exists
 sudo -u "$DAEMON_USER" HOME="$HOME_DIR" bash -c '

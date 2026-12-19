@@ -33,18 +33,19 @@ fi
 
 if ! id "$DAEMON_USER" &>/dev/null; then
     # Create with home directory (needed for ADB config/keys)
-    useradd --system --create-home --home-dir /var/lib/serverscreen \
+    useradd --system --create-home --home-dir /home/$DAEMON_USER \
         --shell /usr/sbin/nologin \
         --groups tty --gid "$DAEMON_GROUP" "$DAEMON_USER"
-    echo "  Created user: $DAEMON_USER (home: /var/lib/serverscreen, in tty group)"
+    echo "  Created user: $DAEMON_USER (home: /home/$DAEMON_USER, in tty group)"
 else
     # Ensure user is in tty group and has home directory
     usermod -a -G tty "$DAEMON_USER"
-    if [[ ! -d /var/lib/serverscreen ]]; then
-        mkdir -p /var/lib/serverscreen
-        chown "$DAEMON_USER:$DAEMON_GROUP" /var/lib/serverscreen
-        chmod 750 /var/lib/serverscreen
-        echo "  Created home directory: /var/lib/serverscreen"
+    if [[ ! -d /home/$DAEMON_USER ]]; then
+        mkdir -p /home/$DAEMON_USER
+        chown "$DAEMON_USER:$DAEMON_GROUP" /home/$DAEMON_USER
+        chmod 750 /home/$DAEMON_USER
+        usermod -d /home/$DAEMON_USER "$DAEMON_USER"
+        echo "  Created home directory: /home/$DAEMON_USER"
     fi
     echo "  User $DAEMON_USER already exists, updated groups and home"
 fi
@@ -88,7 +89,7 @@ Type=exec
 User=serverscreen
 Group=serverscreen
 SupplementaryGroups=tty
-Environment=HOME=/var/lib/serverscreen
+Environment=HOME=/home/serverscreen
 ExecStart=/usr/local/bin/serverscreen_daemon.py -c /etc/serverscreen/config.yaml
 Restart=always
 RestartSec=5
@@ -100,7 +101,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/run/serverscreen /var/lib/serverscreen
+ReadWritePaths=/run/serverscreen /home/serverscreen
 CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_CHOWN
 AmbientCapabilities=CAP_DAC_OVERRIDE CAP_CHOWN
 
@@ -187,7 +188,7 @@ cat > "$INSTALL_DIR/serverscreen-adb-setup" <<'EOF'
 set -euo pipefail
 
 DAEMON_USER="serverscreen"
-HOME_DIR="/var/lib/serverscreen"
+HOME_DIR="/home/serverscreen"
 
 # Ensure HOME is set and .android directory exists
 sudo -u "$DAEMON_USER" HOME="$HOME_DIR" bash -c '

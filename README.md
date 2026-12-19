@@ -183,15 +183,17 @@ The daemon polls at 20 Hz, computes cell diffs, sends only changed cells.
 ```bash
 cd server
 sudo ./fix_adb_home.sh
+# or
+sudo ./quick_fix_adb.sh
 serverscreen-adb-setup devices
 ```
 
 Or manually:
 ```bash
-sudo mkdir -p /var/lib/serverscreen
-sudo chown serverscreen:serverscreen /var/lib/serverscreen
-sudo chmod 750 /var/lib/serverscreen
-sudo -u serverscreen HOME=/var/lib/serverscreen adb devices
+sudo mkdir -p /home/serverscreen
+sudo chown serverscreen:serverscreen /home/serverscreen
+sudo chmod 750 /home/serverscreen
+sudo -u serverscreen adb devices
 ```
 
 ### "No authorized devices"
