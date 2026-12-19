@@ -76,48 +76,34 @@ sudo ./fix_adb_home.sh
 serverscreen-adb-setup devices
 ```
 
-### 3. Phone: One-command install (from server)
+### 3. Phone: Install APK
 
-**Linux/macOS:**
+**Option A: Download pre-built APK from GitHub Actions**
+
+1. Push this repo to GitHub
+2. Go to Actions tab → latest build → download `serverscreen-release-apk`
+3. Transfer APK to phone (via USB, email, cloud, etc.)
+4. Install on phone (enable "Install from unknown sources")
+
+**Option B: Build locally (Linux/macOS)**
 ```bash
-./phone_install.sh          # debug build (default)
-./phone_install.sh release  # release build (~150 KB)
+./build_apk.sh release
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
-**Windows (PowerShell/cmd):**
-```bat
-.\phone_install.bat         # debug build
-.\phone_install.bat release # release build
+**Option C: Build from server (one command)**
+```bash
+./phone_install.sh release  # builds & installs via USB
 ```
 
-This script:
-- Checks for connected phone via ADB
-- Builds the APK automatically (downloads Gradle wrapper if needed)
-- Installs directly to the phone via USB
-
-**Requirements on server:**
-- `adb` (android-tools-adb)
-- `gradle` (for first run to generate wrapper) — or use Android Studio
+**Requirements for local build:**
+- Java 11+ (OpenJDK)
+- Android SDK (`ANDROID_HOME` set)
+- ~2 GB disk space for Gradle cache
 
 ### 4. Connect
 
 Plug phone into server via USB. The udev rule auto-applies `adb reverse`. Launch the app on the phone — it connects automatically and mirrors the console.
-
-### Alternative: Manual APK install
-
-If you can't build on the server, copy a pre-built APK to the phone and install:
-
-```bash
-# On server (after building once)
-cd android && ./gradlew assembleRelease
-# APK at: android/app/build/outputs/apk/release/app-release.apk
-
-# Copy to phone (via USB file transfer, adb push, etc.)
-adb push android/app/build/outputs/apk/release/app-release.apk /sdcard/Download/
-# Then on phone: open Files app → Download → tap APK → Install
-```
-
-Or download a release APK from GitHub Releases (when available).
 
 ## Manual ADB Reverse (if auto fails)
 
