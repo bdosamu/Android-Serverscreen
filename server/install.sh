@@ -32,13 +32,21 @@ else
 fi
 
 if ! id "$DAEMON_USER" &>/dev/null; then
-    useradd --system --no-create-home --shell /usr/sbin/nologin \
+    # Create with home directory (needed for ADB config/keys)
+    useradd --system --create-home --home-dir /var/lib/serverscreen \
+        --shell /usr/sbin/nologin \
         --groups tty --gid "$DAEMON_GROUP" "$DAEMON_USER"
-    echo "  Created user: $DAEMON_USER (in tty group)"
+    echo "  Created user: $DAEMON_USER (home: /var/lib/serverscreen, in tty group)"
 else
-    # Ensure user is in tty group
+    # Ensure user is in tty group and has home directory
     usermod -a -G tty "$DAEMON_USER"
-    echo "  User $DAEMON_USER already exists, added to tty group"
+    if [[ ! -d /var/lib/serverscreen ]]; then
+        mkdir -p /var/lib/serverscreen
+        chown "$DAEMON_USER:$DAEMON_GROUP" /var/lib/serverscreen
+        chmod 750 /var/lib/serverscreen
+        echo "  Created home directory: /var/lib/serverscreen"
+    fi
+    echo "  User $DAEMON_USER already exists, updated groups and home"
 fi
 
 # 2. Create runtime directory
@@ -80,6 +88,7 @@ Type=exec
 User=serverscreen
 Group=serverscreen
 SupplementaryGroups=tty
+Environment=HOME=/var/lib/serverscreen
 ExecStart=/usr/local/bin/serverscreen_daemon.py -c /etc/serverscreen/config.yaml
 Restart=always
 RestartSec=5
@@ -90,8 +99,8 @@ SyslogIdentifier=serverscreen
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ProtectHome=yes
-ReadWritePaths=/run/serverscreen
+ProtectHome=read-only
+ReadWritePaths=/run/serverscreen /var/lib/serverscreen
 CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_CHOWN
 AmbientCapabilities=CAP_DAC_OVERRIDE CAP_CHOWN
 
@@ -171,17 +180,55 @@ systemctl start serverscreen-daemon.service
 echo "  Service enabled and started"
 
 # 9. Setup adb for serverscreen user
+# 9. Create helper script for ADB setup as serverscreen user
+cat > "$INSTALL_DIR/serverscreen-adb-setup" <<'EOF'
+#!/bin/bash
+# Helper: Run ADB as serverscreen user with proper HOME
+set -euo pipefail
+
+DAEMON_USER="serverscreen"
+HOME_DIR="/var/lib/serverscreen"
+
+# Ensure HOME is set and .android directory exists
+sudo -u "$DAEMON_USER" HOME="$HOME_DIR" bash -c '
+    mkdir -p "$HOME/.android"
+    exec adb "$@"
+' _ "$@"
+EOF
+
+chmod 755 "$INSTALL_DIR/serverscreen-adb-setup"
+
+# 10. Setup udev rule for USB device access (if not present)
+if ! ls /etc/udev/rules.d/*adb* 2>/dev/null; then
+    cat > "$UDEV_DIR/99-adb-access.rules" <<'EOF'
+# Grant plugdev group access to ADB devices (common Android vendor IDs)
+SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", MODE="0660", GROUP="plugdev"
+SUBSYSTEM=="usb", ATTR{idVendor}=="2717", MODE="0660", GROUP="plugdev"  # Xiaomi
+SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", MODE="0660", GROUP="plugdev"  # Samsung
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bb4", MODE="0660", GROUP="plugdev"  # HTC
+SUBSYSTEM=="usb", ATTR{idVendor}=="12d1", MODE="0660", GROUP="plugdev"  # Huawei
+EOF
+    udevadm control --reload-rules
+    udevadm trigger
+    echo "  Installed ADB USB access rules"
+fi
+
+# 11. Add serverscreen user to plugdev group
+usermod -a -G plugdev "$DAEMON_USER"
+echo "  Added $DAEMON_USER to plugdev group"
+
 echo ""
 echo "=== IMPORTANT: ADB Setup ==="
 echo "The daemon runs as user '$DAEMON_USER' and needs ADB access."
-echo "Run the following to authorize ADB:"
 echo ""
-echo "  sudo -u $DAEMON_USER adb devices"
+echo "To authorize ADB (as root):"
 echo ""
-echo "Then on the phone, approve the RSA fingerprint dialog:"
+echo "  serverscreen-adb-setup devices"
+echo ""
+echo "On the phone, approve the dialog:"
 echo "  \"Allow USB debugging?\" -> check \"Always allow from this computer\" -> OK"
 echo ""
-echo "After approval, the udev rule will auto-apply 'adb reverse' on USB connect."
+echo "The helper sets HOME=/var/lib/serverscreen and creates .android/ automatically."
 echo ""
 
 echo "=== Installation Complete ==="

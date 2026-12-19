@@ -61,11 +61,20 @@ This will:
 ### 2. Server: Authorize ADB
 
 ```bash
-sudo -u serverscreen adb devices
+serverscreen-adb-setup devices
 ```
+
+This helper script sets the proper `HOME` environment and creates `.android/` automatically.
 
 On the phone, approve the dialog:
 > "Allow USB debugging?" → ✓ "Always allow from this computer" → OK
+
+**If you already ran install.sh and got "Cannot mkdir '/home/serverscreen/.android'":**
+```bash
+cd server
+sudo ./fix_adb_home.sh
+serverscreen-adb-setup devices
+```
 
 ### 3. Phone: One-command install (from server)
 
@@ -167,9 +176,27 @@ The daemon polls at 20 Hz, computes cell diffs, sends only changed cells.
 
 ## Troubleshooting
 
+### "Cannot mkdir '/home/serverscreen/.android'"
+**Cause:** ADB needs a home directory for config/keys, but `serverscreen` user was created without one.
+
+**Fix:**
+```bash
+cd server
+sudo ./fix_adb_home.sh
+serverscreen-adb-setup devices
+```
+
+Or manually:
+```bash
+sudo mkdir -p /var/lib/serverscreen
+sudo chown serverscreen:serverscreen /var/lib/serverscreen
+sudo chmod 750 /var/lib/serverscreen
+sudo -u serverscreen HOME=/var/lib/serverscreen adb devices
+```
+
 ### "No authorized devices"
 ```bash
-adb devices
+serverscreen-adb-setup devices
 # If unauthorized: approve dialog on phone
 # If empty: check USB cable, USB debugging enabled
 ```
