@@ -4,11 +4,14 @@
 # Console device to read (vcsu1 for Unicode, vcsa1 for ASCII+attributes)
 console_device: "/dev/vcsu1"
 
+# Device for screen dimensions/cursor/attributes (defaults to vcsu1 -> vcsa1)
+# attr_device: "/dev/vcsa1"
+
 # Polling frequency in Hz
 poll_hz: 20
 
 # Unix socket path (preferred, more secure)
-unix_socket: "/run/serverscreen.sock"
+unix_socket: "/run/serverscreen/serverscreen.sock"
 
 # TCP port (fallback, used by adb reverse)
 tcp_port: 54321

@@ -49,9 +49,23 @@ fi
 # Also update ProtectHome to read-only instead of yes
 sed -i "s|ProtectHome=yes|ProtectHome=read-only|" "$SYSTEMD_DIR/serverscreen-daemon.service"
 
+# Ensure RuntimeDirectory exists (prevents 226/NAMESPACE after reboot)
+if ! grep -q "^RuntimeDirectory=" "$SYSTEMD_DIR/serverscreen-daemon.service"; then
+    sed -i "/^Environment=HOME=/a RuntimeDirectory=serverscreen\nRuntimeDirectoryMode=0770" "$SYSTEMD_DIR/serverscreen-daemon.service"
+fi
+
+# ProtectHome=read-only blocks writes to the ADB home directory; remove it.
+sed -i "/^ProtectHome=/d" "$SYSTEMD_DIR/serverscreen-daemon.service"
+
 # Update ReadWritePaths to include home directory
 if grep -q "ReadWritePaths=" "$SYSTEMD_DIR/serverscreen-daemon.service"; then
     sed -i "s|ReadWritePaths=/run/serverscreen|ReadWritePaths=/run/serverscreen $HOME_DIR|" "$SYSTEMD_DIR/serverscreen-daemon.service"
+fi
+
+# Migrate the old socket path into the systemd RuntimeDirectory.
+if [[ -f /etc/serverscreen/config.yaml ]] && grep -q 'unix_socket:.*"/run/serverscreen.sock"' /etc/serverscreen/config.yaml; then
+    sed -i 's|unix_socket:.*"/run/serverscreen.sock"|unix_socket: "/run/serverscreen/serverscreen.sock"|' /etc/serverscreen/config.yaml
+    echo "  Migrated unix_socket to /run/serverscreen/serverscreen.sock"
 fi
 
 systemctl daemon-reload
@@ -78,21 +92,32 @@ echo "  Installed serverscreen-adb-setup helper"
 
 # 5. Add udev rules for USB access
 echo "Adding USB access rules..."
-cat > "/etc/udev/rules.d/99-adb-access.rules" <<'EOF'
-# Grant plugdev group access to ADB devices
-SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", MODE="0660", GROUP="plugdev"  # Google
-SUBSYSTEM=="usb", ATTR{idVendor}=="2717", MODE="0660", GROUP="plugdev"  # Xiaomi
-SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", MODE="0660", GROUP="plugdev"  # Samsung
-SUBSYSTEM=="usb", ATTR{idVendor}=="0bb4", MODE="0660", GROUP="plugdev"  # HTC
-SUBSYSTEM=="usb", ATTR{idVendor}=="12d1", MODE="0660", GROUP="plugdev"  # Huawei
+cat > "/etc/udev/rules.d/99-serverscreen-usb.rules" <<'EOF'
+# ServerScreen: allow the serverscreen daemon to access ADB USB devices.
+# Generic rule so any Android vendor ID works (not just the listed ones).
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", MODE="0660", GROUP="serverscreen"
+# Also cover usb interfaces for tools that open the interface node directly.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", MODE="0660", GROUP="serverscreen"
 EOF
+
+# Remove the old limited rule file if present so it can't override access.
+rm -f "/etc/udev/rules.d/99-adb-access.rules"
 
 udevadm control --reload-rules
 udevadm trigger
 
-# 6. Add user to plugdev group
-usermod -a -G plugdev "$DAEMON_USER"
-echo "  Added $DAEMON_USER to plugdev group"
+# 6. Add user to plugdev group (if the group exists)
+if getent group plugdev >/dev/null; then
+    usermod -a -G plugdev "$DAEMON_USER"
+    echo "  Added $DAEMON_USER to plugdev group"
+else
+    echo "  Group plugdev not present (serverscreen group access is used instead)"
+fi
+
+echo ""
+echo "IMPORTANT: Restart the ADB server and re-plug the phone, then run:"
+echo "  sudo -u serverscreen env HOME=/home/serverscreen adb kill-server"
+echo "  serverscreen-adb-setup devices"
 
 echo ""
 echo "=== Fix Complete ==="

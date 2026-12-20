@@ -73,6 +73,11 @@ if [[ ! -f "$CONFIG_DIR/config.yaml" ]]; then
     echo "  Installed config to $CONFIG_DIR/config.yaml"
 else
     echo "  Config already exists at $CONFIG_DIR/config.yaml (skipping)"
+    # Migrate the old socket location into the systemd RuntimeDirectory.
+    if grep -q 'unix_socket:.*"/run/serverscreen.sock"' "$CONFIG_DIR/config.yaml"; then
+        sed -i 's|unix_socket:.*"/run/serverscreen.sock"|unix_socket: "/run/serverscreen/serverscreen.sock"|' "$CONFIG_DIR/config.yaml"
+        echo "  Migrated unix_socket to /run/serverscreen/serverscreen.sock"
+    fi
 fi
 
 # 5. Install systemd service
@@ -90,6 +95,10 @@ User=serverscreen
 Group=serverscreen
 SupplementaryGroups=tty
 Environment=HOME=/home/serverscreen
+# /run is cleared on boot; let systemd create the socket directory before
+# the mount namespace is set up (otherwise ReadWritePaths fails -> 226/NAMESPACE).
+RuntimeDirectory=serverscreen
+RuntimeDirectoryMode=0770
 ExecStart=/usr/local/bin/serverscreen_daemon.py -c /etc/serverscreen/config.yaml
 Restart=always
 RestartSec=5
@@ -100,7 +109,6 @@ SyslogIdentifier=serverscreen
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ProtectHome=read-only
 ReadWritePaths=/run/serverscreen /home/serverscreen
 CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_CHOWN
 AmbientCapabilities=CAP_DAC_OVERRIDE CAP_CHOWN
@@ -117,9 +125,10 @@ echo "Installing udev rules..."
 
 # Rule for USB device add (phone plug)
 cat > "$UDEV_DIR/99-serverscreen-adb.rules" <<'EOF'
-# ServerScreen: Auto-apply adb reverse when Android device connects
-# Google USB vendor ID = 18d1
-ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", \
+# ServerScreen: Auto-apply adb reverse when any Android device connects.
+# Match every USB device so unknown vendor IDs work too; the helper checks
+# `adb devices` and exits quickly if no authorized phone is present.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
   RUN+="/usr/local/bin/serverscreen-adb-reverse"
 EOF
 
@@ -144,25 +153,27 @@ cat > "$INSTALL_DIR/serverscreen-adb-reverse" <<'EOF'
 set -euo pipefail
 
 DAEMON_USER="serverscreen"
-SOCKET_PATH="/run/serverscreen.sock"
+HOME_DIR="/home/serverscreen"
+SOCKET_PATH="/run/serverscreen/serverscreen.sock"
 TCP_PORT="54321"
 
-# Wait for adb to be ready
-for i in {1..10}; do
-    if sudo -u "$DAEMON_USER" adb devices 2>/dev/null | grep -q "device$"; then
+# Wait for adb to be ready (USB enumeration can take a while)
+for i in {1..30}; do
+    if sudo -u "$DAEMON_USER" env HOME="$HOME_DIR" adb devices 2>/dev/null | grep -q "device$"; then
         break
     fi
     sleep 1
 done
 
 # Try Unix socket first (preferred)
-if sudo -u "$DAEMON_USER" adb reverse "localfilesystem:$SOCKET_PATH" "tcp:$TCP_PORT" 2>/dev/null; then
+# reverse <remote-on-device> <local-on-server>
+if sudo -u "$DAEMON_USER" env HOME="$HOME_DIR" adb reverse "tcp:$TCP_PORT" "localfilesystem:$SOCKET_PATH" 2>/dev/null; then
     logger -t serverscreen "adb reverse: Unix socket tunnel established"
     exit 0
 fi
 
 # Fallback to TCP
-if sudo -u "$DAEMON_USER" adb reverse "tcp:$TCP_PORT" "tcp:$TCP_PORT" 2>/dev/null; then
+if sudo -u "$DAEMON_USER" env HOME="$HOME_DIR" adb reverse "tcp:$TCP_PORT" "tcp:$TCP_PORT" 2>/dev/null; then
     logger -t serverscreen "adb reverse: TCP tunnel established"
     exit 0
 fi
@@ -199,24 +210,30 @@ EOF
 
 chmod 755 "$INSTALL_DIR/serverscreen-adb-setup"
 
-# 10. Setup udev rule for USB device access (if not present)
-if ! ls /etc/udev/rules.d/*adb* 2>/dev/null; then
-    cat > "$UDEV_DIR/99-adb-access.rules" <<'EOF'
-# Grant plugdev group access to ADB devices (common Android vendor IDs)
-SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ATTR{idVendor}=="2717", MODE="0660", GROUP="plugdev"  # Xiaomi
-SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", MODE="0660", GROUP="plugdev"  # Samsung
-SUBSYSTEM=="usb", ATTR{idVendor}=="0bb4", MODE="0660", GROUP="plugdev"  # HTC
-SUBSYSTEM=="usb", ATTR{idVendor}=="12d1", MODE="0660", GROUP="plugdev"  # Huawei
+# 10. Setup udev rule for USB device access
+# Always install our own rules file. Grant the serverscreen group access so the
+# daemon (running as serverscreen) can open ADB USB devices regardless of the
+# phone's vendor ID. A generic usb_device rule covers unknown vendors too.
+echo "Installing ADB USB access rules..."
+cat > "$UDEV_DIR/99-serverscreen-usb.rules" <<'EOF'
+# ServerScreen: allow the serverscreen daemon to access ADB USB devices.
+# Generic rule so any Android vendor ID works (not just the listed ones).
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", MODE="0660", GROUP="serverscreen"
+# Also cover usb interfaces for tools that open the interface node directly.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", MODE="0660", GROUP="serverscreen"
 EOF
-    udevadm control --reload-rules
-    udevadm trigger
-    echo "  Installed ADB USB access rules"
-fi
 
-# 11. Add serverscreen user to plugdev group
-usermod -a -G plugdev "$DAEMON_USER"
-echo "  Added $DAEMON_USER to plugdev group"
+udevadm control --reload-rules
+udevadm trigger
+echo "  Installed ADB USB access rules"
+
+# 11. Add serverscreen user to plugdev group (if the group exists)
+if getent group plugdev >/dev/null; then
+    usermod -a -G plugdev "$DAEMON_USER"
+    echo "  Added $DAEMON_USER to plugdev group"
+else
+    echo "  Group plugdev not present (serverscreen group access is used instead)"
+fi
 
 echo ""
 echo "=== IMPORTANT: ADB Setup ==="
@@ -229,7 +246,12 @@ echo ""
 echo "On the phone, approve the dialog:"
 echo "  \"Allow USB debugging?\" -> check \"Always allow from this computer\" -> OK"
 echo ""
-echo "The helper sets HOME=/var/lib/serverscreen and creates .android/ automatically."
+echo "The helper sets HOME=/home/serverscreen and creates .android/ automatically."
+echo "If the device shows 'no permissions', unplug/re-plug it (or run:"
+echo "  sudo udevadm control --reload-rules && sudo udevadm trigger)"
+echo "then restart the ADB server with:"
+echo "  sudo -u serverscreen env HOME=/home/serverscreen adb kill-server"
+echo "  serverscreen-adb-setup devices"
 echo ""
 
 echo "=== Installation Complete ==="
@@ -239,5 +261,5 @@ echo "  systemctl status serverscreen-daemon.service"
 echo "  journalctl -u serverscreen-daemon.service -f"
 echo ""
 echo "Config file: $CONFIG_DIR/config.yaml"
-echo "Unix socket: $RUN_DIR/serverscreen.sock"
-echo "TCP port: $TCP_PORT (via adb reverse)"
+echo "Unix socket: $RUN_DIR/serverscreen/serverscreen.sock"
+echo "TCP port: 54321 (via adb reverse)"

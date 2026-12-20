@@ -19,7 +19,7 @@ Server (Ubuntu)                          Phone (Android)
 │  /dev/vcsu1         │◄── poll + diff   │  (Canvas.drawText)  │
 └─────────┬───────────┘                  └──────────┬──────────┘
           │                                         │
-          │  Unix socket /run/serverscreen.sock     │
+          │  Unix socket /run/serverscreen/serverscreen.sock │
           │  (adb reverse)                          │
           ▼                                         ▼
 ┌─────────────────────┐                  ┌─────────────────────┐
@@ -136,7 +136,7 @@ cd pairing
 Or manually:
 ```bash
 # Unix socket (preferred)
-adb reverse localfilesystem:/run/serverscreen.sock tcp:54321
+adb reverse localfilesystem:/run/serverscreen/serverscreen.sock tcp:54321
 
 # TCP fallback
 adb reverse tcp:54321 tcp:54321
@@ -149,7 +149,7 @@ Server config: `/etc/serverscreen/config.yaml`
 ```yaml
 console_device: "/dev/vcsu1"   # Console buffer device
 poll_hz: 20                    # Poll rate
-unix_socket: "/run/serverscreen.sock"
+unix_socket: "/run/serverscreen/serverscreen.sock"
 tcp_port: 54321
 log_level: "INFO"
 ```
@@ -178,7 +178,7 @@ The daemon polls at 20 Hz, computes cell diffs, sends only changed cells.
 - **USB/ADB only** — no network exposure
 - ADB RSA fingerprint approval = authorization
 - Daemon runs as non-root `serverscreen` user
-- Unix socket `/run/serverscreen.sock` mode 0660, group `serverscreen`
+- Unix socket `/run/serverscreen/serverscreen.sock` mode 0660, group `serverscreen`
 - TCP fallback binds only `127.0.0.1`
 
 ## Troubleshooting

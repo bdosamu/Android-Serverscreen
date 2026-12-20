@@ -39,9 +39,25 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Fullscreen immersive mode
+        setContentView(R.layout.activity_main)
+        consoleView = findViewById(R.id.consoleView)
+
+        // Apply immersive fullscreen after the content view exists so the
+        // decor view (and its insets controller) is initialized.
+        applyImmersiveMode()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // Start and bind to foreground service
+        val serviceIntent = Intent(this, ConsoleService::class.java)
+        startService(serviceIntent)
+        bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
+    }
+
+    private fun applyImmersiveMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let { controller ->
+            // Access the controller via decorView; window.insetsController can
+            // throw NullPointerException before the decor view is created.
+            window.decorView.windowInsetsController?.let { controller ->
                 controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
@@ -54,15 +70,6 @@ class MainActivity : Activity() {
                     or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     or View.SYSTEM_UI_FLAG_FULLSCREEN)
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
-        setContentView(R.layout.activity_main)
-        consoleView = findViewById(R.id.consoleView)
-
-        // Start and bind to foreground service
-        val serviceIntent = Intent(this, ConsoleService::class.java)
-        startService(serviceIntent)
-        bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
     }
 
     override fun onDestroy() {
@@ -76,9 +83,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Re-apply immersive mode on resume
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-        }
+        applyImmersiveMode()
         // Re-apply settings in case they changed
         consoleView?.applySettings()
     }

@@ -75,6 +75,9 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     private var fontAscent = 0f
     private var fontDescent = 0f
     private var baseline = 0f
+    private var viewWidth = 0
+    private var viewHeight = 0
+    private var configuredTextSizePx = 0f
 
     // Settings
     private var currentTheme = "green"
@@ -95,7 +98,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
         val fontSizeSp = prefs.getString("font_size", "14")?.toIntOrNull() ?: 14
         currentTheme = prefs.getString("theme", "green") ?: "green"
         vibrateOnBell = prefs.getBoolean("vibration", false)
-        textPaint.textSize = fontSizeSp * resources.displayMetrics.scaledDensity
+        configuredTextSizePx = fontSizeSp.coerceAtLeast(1) * resources.displayMetrics.scaledDensity
     }
 
     fun applySettings() {
@@ -106,12 +109,28 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     }
 
     private fun updateFontMetrics() {
+        val configured = if (configuredTextSizePx > 0f) configuredTextSizePx else 14f * resources.displayMetrics.scaledDensity
+        textPaint.textSize = configured
+        val configuredMetrics = textPaint.fontMetrics
+        val naturalWidth = textPaint.measureText("W").coerceAtLeast(1f)
+        val naturalHeight = (configuredMetrics.descent - configuredMetrics.ascent).coerceAtLeast(1f)
+
+        if (viewWidth > 0 && viewHeight > 0 && rows > 0 && cols > 0) {
+            cellWidth = viewWidth.toFloat() / cols
+            cellHeight = viewHeight.toFloat() / rows
+            // Scale the glyphs down when the host console has more rows/cols
+            // than the configured font size can fit on screen.
+            val maxByWidth = configured * cellWidth * 0.95f / naturalWidth
+            val maxByHeight = configured * cellHeight * 0.95f / naturalHeight
+            textPaint.textSize = minOf(configured, maxByWidth, maxByHeight).coerceAtLeast(1f)
+        } else {
+            cellWidth = naturalWidth * 1.2f
+            cellHeight = naturalHeight * 1.2f
+        }
+
         val fm = textPaint.fontMetrics
         fontAscent = fm.ascent
         fontDescent = fm.descent
-        // Cell height = font height * 1.2, width = font width * 1.2 (approx)
-        cellHeight = (fontDescent - fontAscent) * 1.2f
-        cellWidth = textPaint.measureText("W") * 1.2f
         baseline = cellHeight * 0.5f - (fontAscent + fontDescent) * 0.5f
         cursorPaint.color = 0xFFFFFFFF.toInt()
         cursorPaint.style = Paint.Style.FILL
@@ -131,13 +150,10 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        // Recalculate cell size based on actual view size
-        cellWidth = w.toFloat() / cols
-        cellHeight = h.toFloat() / rows
-        val fm = textPaint.fontMetrics
-        fontAscent = fm.ascent
-        fontDescent = fm.descent
-        baseline = cellHeight * 0.5f - (fontAscent + fontDescent) * 0.5f
+        viewWidth = w
+        viewHeight = h
+        // Recalculate cell metrics for the current rows/cols and view size.
+        updateFontMetrics()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -196,6 +212,10 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
         cols = newCols
         cursorRow = newCursorRow
         cursorCol = newCursorCol
+
+        // The view keeps its screen size, so onSizeChanged won't fire when
+        // the remote console dimensions change. Recompute here.
+        updateFontMetrics()
 
         val newSize = rows * cols
         if (cells.size != newSize) {

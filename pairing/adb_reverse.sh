@@ -7,7 +7,7 @@ set -euo pipefail
 
 MODE="${1:-socket}"
 DAEMON_USER="serverscreen"
-SOCKET_PATH="/run/serverscreen.sock"
+SOCKET_PATH="/run/serverscreen/serverscreen.sock"
 TCP_PORT="54321"
 
 echo "ServerScreen ADB Reverse Helper"
@@ -36,7 +36,7 @@ adb devices
 
 if [[ "$MODE" == "socket" ]]; then
     echo "Setting up Unix socket reverse tunnel..."
-    if adb reverse "localfilesystem:$SOCKET_PATH" "tcp:$TCP_PORT"; then
+    if adb reverse "tcp:$TCP_PORT" "localfilesystem:$SOCKET_PATH"; then
         echo "SUCCESS: Unix socket tunnel established"
         echo "  Phone:127.0.0.1:$TCP_PORT -> Server:$SOCKET_PATH"
     else

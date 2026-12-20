@@ -145,7 +145,11 @@ class ConsoleService : Service() {
         closeSocket()
         try {
             socket = Socket()
-            socket!!.setSoTimeout(5000) // Read timeout
+            // The daemon only sends frames when the console changes, so an
+            // idle console would otherwise trigger read timeouts and reconnect
+            // loops. Disable the read timeout; heartbeat PING/PONG keeps the
+            // adb reverse tunnel alive and EOF/reset detects a dead link.
+            socket!!.soTimeout = 0
             socket!!.connect(InetSocketAddress("127.0.0.1", PORT), 5000)
             inputStream = DataInputStream(socket!!.getInputStream())
             outputStream = DataOutputStream(socket!!.getOutputStream())
@@ -200,18 +204,28 @@ class ConsoleService : Service() {
                 }
             } catch (e: Exception) {
                 if (isRunning) {
-                    Log.w(TAG, "Read error: ${e.message}")
+                    Log.w(TAG, "Read error: ${e.javaClass.simpleName}: ${e.message}", e)
                     handler.post { closeSocket() } // Trigger reconnect
                 }
             }
         }
     }
 
+    /**
+     * Protocol integers are little-endian, but DataInputStream's
+     * readUnsignedShort() is big-endian. Read 16-bit values explicitly.
+     */
+    private fun readU16LE(dis: DataInputStream): Int {
+        val lo = dis.readUnsignedByte()
+        val hi = dis.readUnsignedByte()
+        return lo or (hi shl 8)
+    }
+
     private fun readFullFrame(dis: DataInputStream) {
-        val rows = dis.readUnsignedShort()
-        val cols = dis.readUnsignedShort()
-        val cursorRow = dis.readUnsignedShort()
-        val cursorCol = dis.readUnsignedShort()
+        val rows = readU16LE(dis)
+        val cols = readU16LE(dis)
+        val cursorRow = readU16LE(dis)
+        val cursorCol = readU16LE(dis)
         val cellCount = rows * cols
         val data = ByteArray(cellCount * 4)
         dis.readFully(data)
@@ -222,11 +236,11 @@ class ConsoleService : Service() {
     }
 
     private fun readDiffFrame(dis: DataInputStream) {
-        val count = dis.readUnsignedShort()
+        val count = readU16LE(dis)
         val diffData = ByteArray(count * 8)
         dis.readFully(diffData)
-        val cursorRow = dis.readUnsignedShort()
-        val cursorCol = dis.readUnsignedShort()
+        val cursorRow = readU16LE(dis)
+        val cursorCol = readU16LE(dis)
 
         handler.post {
             consoleView?.applyDiff(count, diffData, cursorRow, cursorCol)
@@ -234,7 +248,7 @@ class ConsoleService : Service() {
     }
 
     private fun readErrorFrame(dis: DataInputStream) {
-        val len = dis.readUnsignedShort()
+        val len = readU16LE(dis)
         val msgBytes = ByteArray(len)
         dis.readFully(msgBytes)
         val msg = String(msgBytes, java.nio.charset.StandardCharsets.UTF_8)
