@@ -5,6 +5,8 @@
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
+        <!-- Never let OEM Force Dark / Smart Dark recolor the console canvas. -->
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 
     <!-- Settings theme: dialog-like, not fullscreen -->

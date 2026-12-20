@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Build
 import android.preference.PreferenceManager
 import android.util.AttributeSet
 import android.view.View
@@ -123,6 +124,12 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     private val dirtyRect = Rect()
 
     init {
+        // Some OEM dark modes (MIUI/HyperOS Smart Dark) apply a "lighten"
+        // color transform to views that draw text, which would turn the
+        // console's black background white. Opt this canvas out entirely.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            setForceDarkAllowed(false)
+        }
         textPaint.typeface = Typeface.MONOSPACE
         loadSettings()
         updateFontMetrics()
