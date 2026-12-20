@@ -118,6 +118,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
     // Settings
     private var currentTheme = "green"
     private var vibrateOnBell = false
+    private var showHostBackgrounds = false
 
     // Visible dirty rect for partial invalidation
     @Suppress("unused")
@@ -140,6 +141,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
         val fontSizeSp = prefs.getString("font_size", "14")?.toIntOrNull() ?: 14
         currentTheme = prefs.getString("theme", "green") ?: "green"
         vibrateOnBell = prefs.getBoolean("vibration", false)
+        showHostBackgrounds = prefs.getBoolean("show_backgrounds", false)
         configuredTextSizePx = fontSizeSp.coerceAtLeast(1) * resources.displayMetrics.scaledDensity
     }
 
@@ -216,15 +218,30 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
 
                 if (ch != 0 || bg != 0) {
                     val x = c * cellWidth
-                    // Background
-                    if (bg != 0) {
-                        bgPaint.color = palette[bg and 0xF]
-                        canvas.drawRect(x, y, x + cellWidth, y + cellHeight, bgPaint)
-                    }
-                    // Foreground character
-                    if (ch != 0) {
-                        textPaint.color = palette[fg and 0xF]
-                        canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
+                    val fgIndex = fg and 0xF
+                    val bgIndex = bg and 0x7
+                    if (showHostBackgrounds) {
+                        // Background sent by the server program
+                        if (bgIndex != 0) {
+                            bgPaint.color = palette[bgIndex]
+                            canvas.drawRect(x, y, x + cellWidth, y + cellHeight, bgPaint)
+                        }
+                        // Foreground character
+                        if (ch != 0) {
+                            textPaint.color = palette[fgIndex]
+                            canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
+                        }
+                    } else {
+                        // Flat black background for readability. Programs often
+                        // paint blue panels (htop/btop) or colored directory boxes
+                        // (ls) for emphasis; keep only the text color. For
+                        // reverse-video cells the fg is black on a colored bg,
+                        // so use the bg color as the text color instead.
+                        if (ch != 0) {
+                            val colorIndex = if (fgIndex == 0 && bgIndex != 0) bgIndex else fgIndex
+                            textPaint.color = palette[colorIndex]
+                            canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
+                        }
                     }
                 }
                 index++
@@ -237,14 +254,26 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
             val y = cursorRow * cellHeight
             val idx = cursorRow * cols + cursorCol
             val packed = cells[idx]
-            val fg = (packed shr 8) and 0xF
-            val bg = packed and 0xF
-            cursorPaint.color = palette[fg] // Use fg color for cursor block
+            val fgIndex = (packed shr 8) and 0xF
+            val bgIndex = packed and 0x7
+            val displayFg: Int
+            val displayBg: Int
+            if (showHostBackgrounds) {
+                displayFg = palette[fgIndex]
+                displayBg = palette[bgIndex]
+            } else if (fgIndex == 0 && bgIndex != 0) {
+                displayFg = palette[bgIndex]
+                displayBg = palette[0]
+            } else {
+                displayFg = palette[fgIndex]
+                displayBg = palette[0]
+            }
+            cursorPaint.color = displayFg // Use displayed fg color for cursor block
             canvas.drawRect(x, y, x + cellWidth, y + cellHeight, cursorPaint)
-            // Draw character on top in bg color
+            // Draw character on top in displayed bg color
             val ch = (packed shr 16) and 0xFFFF
             if (ch != 0) {
-                textPaint.color = palette[bg]
+                textPaint.color = displayBg
                 canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
             }
         }

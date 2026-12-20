@@ -16,6 +16,7 @@ class SettingsActivity : Activity() {
     private lateinit var fontSizeEdit: EditText
     private lateinit var themeSpinner: Spinner
     private lateinit var vibrationSwitch: Switch
+    private lateinit var bgSwitch: Switch
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,11 +27,13 @@ class SettingsActivity : Activity() {
         fontSizeEdit = findViewById(R.id.fontSizeEdit)
         themeSpinner = findViewById(R.id.themeSpinner)
         vibrationSwitch = findViewById(R.id.vibrationSwitch)
+        bgSwitch = findViewById(R.id.bgSwitch)
         val saveButton = findViewById<Button>(R.id.saveButton)
 
         // Populate current values
         fontSizeEdit.setText(prefs.getString("font_size", "14"))
         vibrationSwitch.isChecked = prefs.getBoolean("vibration", false)
+        bgSwitch.isChecked = prefs.getBoolean("show_backgrounds", false)
 
         // Theme spinner
         val themes = arrayOf("green", "amber", "white")
@@ -45,6 +48,7 @@ class SettingsActivity : Activity() {
             editor.putString("font_size", fontSizeEdit.text.toString())
             editor.putString("theme", themes[themeSpinner.selectedItemPosition])
             editor.putBoolean("vibration", vibrationSwitch.isChecked)
+            editor.putBoolean("show_backgrounds", bgSwitch.isChecked)
             editor.apply()
 
             // Notify main activity to apply settings
