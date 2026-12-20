@@ -17,41 +17,76 @@ import kotlin.math.ceil
  */
 class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) {
 
-    // VGA 16-color palette (default - can be overridden by theme)
+    // /dev/vcsa stores VGA hardware-order palette indices (not ANSI order):
+    // 0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 yellow/brown,
+    // 7 light gray, 8 dark gray, 9 bright blue, 10 bright green,
+    // 11 bright cyan, 12 bright red, 13 bright magenta, 14 yellow, 15 white.
+    // The Linux kernel's ANSI -> VGA color_table maps e.g. ANSI 33 (yellow)
+    // to index 6, and default foregrounds using VGA 14 to yellow.
     private val vgaPalette = intArrayOf(
         0xFF000000.toInt(), // 0: black
-        0xFF800000.toInt(), // 1: maroon
-        0xFF008000.toInt(), // 2: green
-        0xFF808000.toInt(), // 3: olive
-        0xFF000080.toInt(), // 4: navy
-        0xFF800080.toInt(), // 5: purple
-        0xFF008080.toInt(), // 6: teal
-        0xFFC0C0C0.toInt(), // 7: silver
-        0xFF808080.toInt(), // 8: gray
-        0xFFFF0000.toInt(), // 9: red
-        0xFF00FF00.toInt(), // 10: lime
-        0xFFFFFF00.toInt(), // 11: yellow
-        0xFF0000FF.toInt(), // 12: blue
-        0xFFFF00FF.toInt(), // 13: fuchsia
-        0xFF00FFFF.toInt(), // 14: aqua
+        0xFF4C7DFF.toInt(), // 1: blue
+        0xFF22B455.toInt(), // 2: green
+        0xFF16BFC0.toInt(), // 3: cyan
+        0xFFF25555.toInt(), // 4: red
+        0xFFD05BE0.toInt(), // 5: magenta
+        0xFFE0A800.toInt(), // 6: brown/yellow
+        0xFFD4D4D4.toInt(), // 7: light gray
+        0xFF808080.toInt(), // 8: dark gray
+        0xFF7CAEFF.toInt(), // 9: bright blue
+        0xFF5CE08A.toInt(), // 10: bright green
+        0xFF4CE8EE.toInt(), // 11: bright cyan
+        0xFFFF7A7A.toInt(), // 12: bright red
+        0xFFF58CE8.toInt(), // 13: bright magenta
+        0xFFFFE066.toInt(), // 14: yellow
+        0xFFFFFFFF.toInt()  // 15: white
+    )
+
+    // Amber monochrome theme, in VGA index order.
+    private val amberPalette = intArrayOf(
+        0xFF0A0700.toInt(), // 0: background
+        0xFF6B4218.toInt(), // 1
+        0xFF8A561E.toInt(), // 2
+        0xFFA86A24.toInt(), // 3
+        0xFF9A5E20.toInt(), // 4
+        0xFFBE782A.toInt(), // 5
+        0xFFD68E30.toInt(), // 6
+        0xFFE2A64A.toInt(), // 7
+        0xFF7A5A36.toInt(), // 8
+        0xFFCC8C34.toInt(), // 9
+        0xFFE8A63C.toInt(), // 10
+        0xFFF2B450.toInt(), // 11
+        0xFFF09A40.toInt(), // 12
+        0xFFF6AE5C.toInt(), // 13
+        0xFFFFC857.toInt(), // 14
+        0xFFFFE9B8.toInt()  // 15
+    )
+
+    // High-contrast monochrome theme, in VGA index order.
+    private val whitePalette = intArrayOf(
+        0xFF000000.toInt(), // 0: background
+        0xFF666666.toInt(), // 1
+        0xFF808080.toInt(), // 2
+        0xFF909090.toInt(), // 3
+        0xFF7A7A7A.toInt(), // 4
+        0xFF9A9A9A.toInt(), // 5
+        0xFFADADAD.toInt(), // 6
+        0xFFD9D9D9.toInt(), // 7
+        0xFF8C8C8C.toInt(), // 8
+        0xFFC4C4C4.toInt(), // 9
+        0xFFD0D0D0.toInt(), // 10
+        0xFFE4E4E4.toInt(), // 11
+        0xFFB8B8B8.toInt(), // 12
+        0xFFDDDDDD.toInt(), // 13
+        0xFFF5F5F5.toInt(), // 14
         0xFFFFFFFF.toInt()  // 15: white
     )
 
     // Theme palettes (name -> 16 colors)
     private val themes = mapOf(
         "green" to vgaPalette,
-        "amber" to intArrayOf(
-            0xFF000000.toInt(), 0xFF800000.toInt(), 0xFF008000.toInt(), 0xFF808000.toInt(),
-            0xFF000080.toInt(), 0xFF800080.toInt(), 0xFF008080.toInt(), 0xFFC0C0C0.toInt(),
-            0xFF808080.toInt(), 0xFFFF0000.toInt(), 0xFFFFB000.toInt(), 0xFFFFFF00.toInt(),
-            0xFF0000FF.toInt(), 0xFFFF00FF.toInt(), 0xFF00FFFF.toInt(), 0xFFFFFFFF.toInt()
-        ),
-        "white" to intArrayOf(
-            0xFF000000.toInt(), 0xFF800000.toInt(), 0xFF008000.toInt(), 0xFF808000.toInt(),
-            0xFF000080.toInt(), 0xFF800080.toInt(), 0xFF008080.toInt(), 0xFFC0C0C0.toInt(),
-            0xFF808080.toInt(), 0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFFFFFF00.toInt(),
-            0xFF0000FF.toInt(), 0xFFFF00FF.toInt(), 0xFF00FFFF.toInt(), 0xFFFFFFFF.toInt()
-        )
+        "amber" to amberPalette,
+        "white" to whitePalette
     )
 
     // Cell grid state
@@ -172,7 +207,7 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
                 val fg = (packed shr 8) and 0xFF
                 val bg = packed and 0xFF
 
-                if (ch != 0) { // Skip empty cells
+                if (ch != 0 || bg != 0) {
                     val x = c * cellWidth
                     // Background
                     if (bg != 0) {
@@ -180,8 +215,10 @@ class ConsoleView(context: Context, attrs: AttributeSet) : View(context, attrs) 
                         canvas.drawRect(x, y, x + cellWidth, y + cellHeight, bgPaint)
                     }
                     // Foreground character
-                    textPaint.color = palette[fg and 0xF]
-                    canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
+                    if (ch != 0) {
+                        textPaint.color = palette[fg and 0xF]
+                        canvas.drawText(ch.toChar().toString(), x, y + baseline, textPaint)
+                    }
                 }
                 index++
             }
